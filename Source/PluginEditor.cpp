@@ -1,5 +1,7 @@
 #include "PluginEditor.h"
 
+#include <cmath>
+
 namespace
 {
     const juce::Colour background { 0xff17181c };
@@ -8,12 +10,46 @@ namespace
     const juce::Colour textColour { 0xffe8e6e1 };
 
     constexpr int kColumns = 5, kColumnWidth = 160, kHeader = 56, kMargin = 8;
-    constexpr int kWidth = kColumns * kColumnWidth + kMargin, kHeight = 510;
+    constexpr int kWidth = kColumns * kColumnWidth + kMargin, kHeight = 470;
+    constexpr int kLabelHeight = 16, kKnobHeight = 70, kGap = 4;
+    constexpr int kMaxTickSteps = 16; // acima disso, sem marcas (ficariam apertadas)
     const char* const columnTitles[kColumns] { "TEMPO", "GRID", "PITCH", "FILTRO", "SAÍDA" };
 
     // Temporário: mostra o tamanho real da janela e a escala da tela no canto.
     // Ponha false quando a janela estiver validada.
     constexpr bool kShowDiagnostics = true;
+}
+
+void SteppedLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
+                                           float sliderPos, float startAngle, float endAngle,
+                                           juce::Slider& slider)
+{
+    juce::LookAndFeel_V4::drawRotarySlider (g, x, y, width, height, sliderPos, startAngle, endAngle, slider);
+
+    const double interval = slider.getInterval();
+
+    if (interval <= 0.0)
+        return; // knob contínuo: sem marcas
+
+    const int steps = (int) std::lround ((slider.getMaximum() - slider.getMinimum()) / interval) + 1;
+
+    if (steps < 2 || steps > kMaxTickSteps)
+        return;
+
+    const auto bounds = juce::Rectangle<int> (x, y, width, height).toFloat();
+    const auto centre = bounds.getCentre();
+    const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f - 4.0f;
+    const int current = juce::jlimit (0, steps - 1, (int) std::lround (sliderPos * (float) (steps - 1)));
+
+    for (int i = 0; i < steps; ++i)
+    {
+        const float angle = startAngle + (endAngle - startAngle) * (float) i / (float) (steps - 1);
+        const auto inner = centre.getPointOnCircumference (radius + 1.0f, angle);
+        const auto outer = centre.getPointOnCircumference (radius + 3.5f, angle);
+
+        g.setColour (i == current ? accent : textColour.withAlpha (0.45f));
+        g.drawLine (juce::Line<float> (inner, outer), i == current ? 2.2f : 1.2f);
+    }
 }
 
 RepiqueEditor::RepiqueEditor (RepiqueProcessor& p)
@@ -33,15 +69,15 @@ RepiqueEditor::RepiqueEditor (RepiqueProcessor& p)
     addAndMakeVisible (content);
     content.setBounds (0, 0, kWidth, kHeight);
 
-    addChoice (0, "interval", "Interval");
+    addKnob   (0, "interval", "Interval");
     addKnob   (0, "offset", "Offset");
     addKnob   (0, "gate", "Gate");
     addKnob   (0, "chance", "Chance");
 
-    addChoice (1, "grid", "Grid");
+    addKnob   (1, "grid", "Grid");
     addToggle (1, "notriplets", "No Triplets");
     addKnob   (1, "variation", "Variation");
-    addChoice (1, "varmode", "Variation Mode");
+    addKnob   (1, "varmode", "Variation Mode");
     addToggle (1, "repeat", "REPEAT");
 
     addKnob   (2, "pitch", "Pitch");
@@ -51,7 +87,7 @@ RepiqueEditor::RepiqueEditor (RepiqueProcessor& p)
     addKnob   (3, "filterfreq", "Frequência");
     addKnob   (3, "filterwidth", "Largura");
 
-    addChoice (4, "mode", "Mix Mode");
+    addKnob   (4, "mode", "Mix Mode");
     addKnob   (4, "volume", "Volume");
     addKnob   (4, "decay", "Decay");
 
@@ -83,7 +119,7 @@ void RepiqueEditor::addKnob (int column, const char* id, const char* title)
 {
     Control c;
     c.column = column;
-    c.height = 88;
+    c.height = kKnobHeight;
     addLabel (c, title);
 
     auto slider = std::make_unique<juce::Slider> (juce::Slider::RotaryHorizontalVerticalDrag,
@@ -92,24 +128,6 @@ void RepiqueEditor::addKnob (int column, const char* id, const char* title)
     content.addAndMakeVisible (*slider);
     c.slider = std::make_unique<State::SliderAttachment> (plugin.apvts, id, *slider);
     c.component = std::move (slider);
-    controls.push_back (std::move (c));
-}
-
-void RepiqueEditor::addChoice (int column, const char* id, const char* title)
-{
-    Control c;
-    c.column = column;
-    c.height = 26;
-    addLabel (c, title);
-
-    auto box = std::make_unique<juce::ComboBox>();
-
-    if (auto* param = dynamic_cast<juce::AudioParameterChoice*> (plugin.apvts.getParameter (id)))
-        box->addItemList (param->choices, 1); // antes do attachment
-
-    content.addAndMakeVisible (*box);
-    c.combo = std::make_unique<State::ComboBoxAttachment> (plugin.apvts, id, *box);
-    c.component = std::move (box);
     controls.push_back (std::move (c));
 }
 
@@ -187,12 +205,12 @@ void RepiqueEditor::layoutContent()
 
         if (c.label != nullptr)
         {
-            c.label->setBounds (x, top, width, 18);
-            top += 18;
+            c.label->setBounds (x, top, width, kLabelHeight);
+            top += kLabelHeight;
         }
 
         c.component->setBounds (x, top, width, c.height);
-        top += c.height + 8;
+        top += c.height + kGap;
     }
 }
 

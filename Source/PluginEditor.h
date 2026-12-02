@@ -5,6 +5,16 @@
 
 #include "PluginProcessor.h"
 
+// Visual dos knobs. Os que têm poucos passos (Interval, Grid, Mix Mode...) ganham
+// uma marca no contorno por passo, com o passo atual destacado.
+class SteppedLookAndFeel final : public juce::LookAndFeel_V4
+{
+public:
+    void drawRotarySlider (juce::Graphics&, int x, int y, int width, int height,
+                           float sliderPosProportional, float rotaryStartAngle,
+                           float rotaryEndAngle, juce::Slider&) override;
+};
+
 class RepiqueEditor final : public juce::AudioProcessorEditor,
                             private juce::Timer
 {
@@ -35,13 +45,12 @@ private:
         std::unique_ptr<juce::Label> label;
         std::unique_ptr<juce::Component> component;
         std::unique_ptr<State::SliderAttachment> slider;
-        std::unique_ptr<State::ComboBoxAttachment> combo;
         std::unique_ptr<State::ButtonAttachment> button;
         int column = 0, height = 0;
     };
 
+    // Serve para parâmetros contínuos, inteiros e de escolha (viram knobs em passos)
     void addKnob (int column, const char* id, const char* title);
-    void addChoice (int column, const char* id, const char* title);
     void addToggle (int column, const char* id, const char* title);
     void addLabel (Control&, const char* title);
     void layoutContent();
@@ -49,7 +58,7 @@ private:
     void timerCallback() override;
 
     RepiqueProcessor& plugin;
-    juce::LookAndFeel_V4 lookAndFeel;
+    SteppedLookAndFeel lookAndFeel;
     Content content { *this };
     std::vector<Control> controls;
     bool ledOn = false;
